@@ -1,10 +1,52 @@
+x-redis-common: &redis-common
+  image: redis:8
+  networks:
+    - social_network
+  healthcheck:
+    test: [ "CMD", "redis-cli", "ping" ]
+    interval: 5s
+    timeout: 5s
+    retries: 10
+
+x-redis-read: &redis-read
+  <<: *redis-common
+  command: ["redis-server", "--replicaof", "redis-write", "6379", "--replica-read-only", "yes", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+  depends_on:
+    redis-write:
+      condition: service_healthy
+
 services:
-  redis:
-    image: redis:8
+  redis-write:
+    <<: *redis-common
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    volumes:
+      - redis_write_data:/data
+
+  redis-read-1:
+    <<: *redis-read
+    volumes:
+      - redis_read_1_data:/data
+
+  redis-read-2:
+    <<: *redis-read
+    volumes:
+      - redis_read_2_data:/data
+
+  haproxy:
+    build: ./compose-configuration/haproxy
+    volumes:
+      - ./compose-configuration/haproxy/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
     networks:
       - social_network
+    depends_on:
+      redis-write:
+        condition: service_healthy
+      redis-read-1:
+        condition: service_healthy
+      redis-read-2:
+        condition: service_healthy
     healthcheck:
-      test: [ "CMD-SHELL", "redis-cli --raw incr ping" ]
+      test: [ "CMD-SHELL", "nc -z haproxy 6379 && nc -z haproxy 6380" ]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -21,14 +63,16 @@ services:
       - 8082
 
     environment:
-      REDIS_HOST: redis
-      REDIS_PORT: 6379
+      REDIS_WRITE_HOST: haproxy
+      REDIS_WRITE_PORT: 6379
+      REDIS_READ_HOST: haproxy
+      REDIS_READ_PORT: 6380
 
       JWT_SECRET: ${JWT_SECRET}
       JWT_ACCESS_TOKEN_TTL: ${JWT_ACCESS_TOKEN_TTL}
 
     depends_on:
-      redis:
+      haproxy:
         condition: service_healthy
 
     networks:
@@ -41,6 +85,11 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+
+volumes:
+  redis_write_data:
+  redis_read_1_data:
+  redis_read_2_data:
 
 networks:
   social_network:
