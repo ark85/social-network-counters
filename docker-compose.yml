@@ -18,9 +18,17 @@ x-redis-read: &redis-read
 services:
   redis-write:
     <<: *redis-common
+    entrypoint: ["sh", "/opt/redis/entrypoint.sh"]
     command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
     volumes:
       - redis_write_data:/data
+      - ./compose-configuration/redis/counter_operations.lua:/opt/redis/counter_operations.lua:ro
+      - ./compose-configuration/redis/entrypoint.sh:/opt/redis/entrypoint.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli FUNCTION LIST LIBRARYNAME counter_operations | grep -q apply_counter_operation"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
 
   redis-read-1:
     <<: *redis-read
