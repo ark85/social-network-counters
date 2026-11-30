@@ -1,0 +1,109 @@
+x-redis-common: &redis-common
+  image: redis:8
+  networks:
+    - social_network
+  healthcheck:
+    test: [ "CMD", "redis-cli", "ping" ]
+    interval: 5s
+    timeout: 5s
+    retries: 10
+
+x-redis-read: &redis-read
+  <<: *redis-common
+  command: ["redis-server", "--replicaof", "redis-write", "6379", "--replica-read-only", "yes", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+  depends_on:
+    redis-write:
+      condition: service_healthy
+
+services:
+  redis-write:
+    <<: *redis-common
+    entrypoint: ["sh", "/opt/redis/entrypoint.sh"]
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    volumes:
+      - redis_write_data:/data
+      - ./compose-configuration/redis/counter_operations.lua:/opt/redis/counter_operations.lua:ro
+      - ./compose-configuration/redis/entrypoint.sh:/opt/redis/entrypoint.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli FUNCTION LIST LIBRARYNAME counter_operations | grep -q apply_counter_operation"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis-read-1:
+    <<: *redis-read
+    volumes:
+      - redis_read_1_data:/data
+
+  redis-read-2:
+    <<: *redis-read
+    volumes:
+      - redis_read_2_data:/data
+
+  haproxy:
+    build: ./compose-configuration/haproxy
+    volumes:
+      - ./compose-configuration/haproxy/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+    networks:
+      - social_network
+    depends_on:
+      redis-write:
+        condition: service_healthy
+      redis-read-1:
+        condition: service_healthy
+      redis-read-2:
+        condition: service_healthy
+    healthcheck:
+      test: [ "CMD-SHELL", "nc -z haproxy 6379 && nc -z haproxy 6380" ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  social-network-counters-backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+
+    ports:
+      - "8082:8080"
+
+    expose:
+      - 8082
+
+    environment:
+      REDIS_WRITE_HOST: haproxy
+      REDIS_WRITE_PORT: 6379
+      REDIS_READ_HOST: haproxy
+      REDIS_READ_PORT: 6380
+
+      JWT_SECRET: ${JWT_SECRET}
+      JWT_ACCESS_TOKEN_TTL: ${JWT_ACCESS_TOKEN_TTL}
+
+    depends_on:
+      haproxy:
+        condition: service_healthy
+
+    networks:
+      - social_network
+      - dialogs
+      - counters
+
+    healthcheck:
+      test: [ "CMD-SHELL", "curl -f http://social-network-counters-backend:8080/api/health-check/ping || exit 1" ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  redis_write_data:
+  redis_read_1_data:
+  redis_read_2_data:
+
+networks:
+  social_network:
+  dialogs:
+    external: true
+    name: dialogs
+  counters:
+    external: true
+    name: counters
