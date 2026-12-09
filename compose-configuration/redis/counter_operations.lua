@@ -45,7 +45,9 @@ local function compensate_counter_operation(keys, args)
 
   local existingOperationRecord = redis.call('GET', operationRecordKey)
   if not existingOperationRecord then
-    return nil
+    local compensatedOperationRecord = cjson.encode({ status = 'COMPENSATED', valueDifferences = {} })
+    redis.call('SET', operationRecordKey, compensatedOperationRecord, 'EX', tonumber(operationRecordTimeToLiveSeconds))
+    return compensatedOperationRecord
   end
 
   local operationRecord = cjson.decode(existingOperationRecord)
