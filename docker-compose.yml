@@ -65,10 +65,10 @@ services:
       dockerfile: Dockerfile
 
     ports:
-      - "8082:8080"
+      - "8083:8080"
 
     expose:
-      - 8082
+      - 8080
 
     environment:
       REDIS_WRITE_HOST: haproxy
@@ -85,7 +85,6 @@ services:
 
     networks:
       - social_network
-      - dialogs
       - counters
 
     healthcheck:
@@ -101,9 +100,6 @@ volumes:
 
 networks:
   social_network:
-  dialogs:
-    external: true
-    name: dialogs
   counters:
     external: true
     name: counters

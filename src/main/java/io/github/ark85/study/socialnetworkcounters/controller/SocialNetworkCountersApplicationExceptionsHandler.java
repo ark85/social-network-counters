@@ -58,14 +58,4 @@ public class SocialNetworkCountersApplicationExceptionsHandler {
         );
         return ResponseEntity.badRequest().body(errorResponse);
     }
-
-    @ExceptionHandler(MaxUploadSizeExceededException.class)
-    public ResponseEntity<ErrorResponse> handleMaxUploadSizeExceededException(MaxUploadSizeExceededException ex) {
-        ErrorResponse errorResponse = new ErrorResponse(
-                HttpStatus.CONTENT_TOO_LARGE.name(),
-                "Uploaded file is too large."
-        );
-        return ResponseEntity.status(HttpStatus.CONTENT_TOO_LARGE)
-                .body(errorResponse);
-    }
 }

@@ -21,7 +21,7 @@ public class CounterService {
 
     public CounterGetResponse getCounterCount(String counterName, String userId) {
         CounterName resolvedCounterName = CounterName.from(counterName);
-        long counterValue = counterRepository.getCounterValue(buildCounterKey(resolvedCounterName, userId));
+        long counterValue = Math.max(0L, counterRepository.getCounterValue(buildCounterKey(resolvedCounterName, userId)));
         return new CounterGetResponse(resolvedCounterName.getCounterName(), counterValue);
     }
 
