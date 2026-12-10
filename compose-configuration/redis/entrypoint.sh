@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 
-redis-server "$@" &
+"$@" &
 redis_server_pid=$!
 
 shutdown_redis() {
